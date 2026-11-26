@@ -5,7 +5,11 @@ on:
     # GitHub の cron は UTC。日本時間との差は9時間ちょうどなので「毎時5分」はそのまま毎時5分。
     - cron: "5 * * * *"    # 本番: 毎時5分ごろ。失敗したエリアはこの中で5分ごとに取り直す
     - cron: "35 * * * *"   # 予備: 5分の実行が GitHub 側で抜けたときだけ取る（取れていれば数秒で終わる）
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "prod = 本番データに記録（定期実行と同じ動き） / test = data_test に記録"
+        default: "test"
   # スクリプトや設定を変えたときに1回動かして確認する（データのコミットでは動かない）
   push:
     branches: [main]
@@ -50,7 +54,7 @@ jobs:
             return 1
           }
 
-          if [ "${{ github.event_name }}" != "schedule" ]; then
+          if [ "${{ github.event_name }}" != "schedule" ] && [ "${{ inputs.target }}" != "prod" ]; then
             # 手動実行・コード変更時の確認は data_test/ に書き、本番データに混ぜない（生HTMLも保存）
             DATA_DIR=data_test SAVE_RAW=1 python scripts/fetch_rankings.py || true
             commit
