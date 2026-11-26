@@ -39,18 +39,19 @@ jobs:
           TZ: Asia/Tokyo
         run: |
           # 定期実行はその時間枠がまだ取れていないエリアだけ取る（予備の実行と重複しない）
+          # 手動実行・コード変更時の確認は data_test/ に書き、本番データに混ぜない（生HTMLも保存）
           if [ "${{ github.event_name }}" = "schedule" ]; then
             python scripts/fetch_rankings.py --skip-if-done
+            python scripts/coverage.py
           else
-            python scripts/fetch_rankings.py
+            DATA_DIR=data_test SAVE_RAW=1 python scripts/fetch_rankings.py
           fi
-          python scripts/coverage.py
 
       - name: Commit
         run: |
           git config user.name "ranking-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data COVERAGE.md
+          git add -A
           if git diff --cached --quiet; then echo "no changes"; exit 0; fi
           git commit -m "data: $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M') JST"
           for i in 1 2 3 4; do

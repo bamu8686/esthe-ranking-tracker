@@ -27,7 +27,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data"
+DATA = ROOT / os.environ.get("DATA_DIR", "data")
 JST = dt.timezone(dt.timedelta(hours=9))
 BASE = "https://www.esthe-ranking.jp"
 TOP_N = int(os.environ.get("TOP_N", "20"))
@@ -78,6 +78,8 @@ class RankingParser(HTMLParser):
         self._a_text: list[str] = []
         self._last_uuid: str | None = None
         self._in_script = False
+        self._block: list[str] = []   # 直前の店舗リンク以降のテキスト
+        self._all: list[str] = []     # ページ全体のテキスト
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -89,6 +91,8 @@ class RankingParser(HTMLParser):
             self._a_text = []
             if self._a_uuid:
                 self.events.append(("shop", self._a_uuid))
+                if self._a_uuid != self._last_uuid:
+                    self._flush()
                 self._last_uuid = self._a_uuid
         elif tag == "img":
             alt = (a.get("alt") or "").strip()
@@ -124,17 +128,29 @@ class RankingParser(HTMLParser):
         if s == "PR":
             self.events.append(("pr",))
             return
-        if self.tab_total is None:
-            m = TAB_RE.search(s)
-            if m:
-                self.tab_total = int(m.group(1))
+        self._all.append(s)
         if self._last_uuid:
-            m = STAFF_RE.search(s)
-            if m and self._last_uuid not in self.staff:
-                self.staff[self._last_uuid] = int(m.group(1))
-            m = THERAPIST_RE.search(s)
-            if m and self._last_uuid not in self.therapists:
-                self.therapists[self._last_uuid] = int(m.group(1))
+            self._block.append(s)
+
+    def _flush(self):
+        """店舗ブロックのテキスト（数字が別要素に分かれていても結合して）から人数を拾う。"""
+        u = self._last_uuid
+        if u and self._block:
+            text = "".join(self._block)
+            m = STAFF_RE.search(text)
+            if m and u not in self.staff:
+                self.staff[u] = int(m.group(1))
+            m = THERAPIST_RE.search(text)
+            if m and u not in self.therapists:
+                self.therapists[u] = int(m.group(1))
+        self._block = []
+
+    def close(self):
+        super().close()
+        self._flush()
+        m = TAB_RE.search("".join(self._all))
+        if m:
+            self.tab_total = int(m.group(1))
 
     def result(self):
         ranks: dict[int, str] = {}
@@ -192,6 +208,7 @@ def main():
     if args.html:
         p = RankingParser(args.area)
         p.feed(Path(args.html).read_text(encoding="utf-8"))
+        p.close()
         ranks, pr = p.result()
         for n in sorted(ranks):
             u = ranks[n]
@@ -234,13 +251,15 @@ def main():
         if status == 200 and html:
             parser = RankingParser(area["slug"])
             parser.feed(html)
+            parser.close()
             ranks, pr = parser.result()
 
         got = [n for n in range(1, TOP_N + 1) if n in ranks]
         uuids = [ranks[n] for n in got]
         ok = len(got) == TOP_N and len(set(uuids)) == len(uuids)
-        if status == 200 and not ok:
-            note = note or f"parsed {len(got)}/{TOP_N} ranks, unique={len(set(uuids))}"
+        if status == 200 and (not ok or os.environ.get("SAVE_RAW") == "1"):
+            if not ok:
+                note = note or f"parsed {len(got)}/{TOP_N} ranks, unique={len(set(uuids))}"
             raw = DATA / "raw" / fetched.strftime("%Y-%m-%d") / f"{fetched:%H%M}_{area['slug']}.html.gz"
             raw.parent.mkdir(parents=True, exist_ok=True)
             raw.write_bytes(gzip.compress(html.encode("utf-8")))
