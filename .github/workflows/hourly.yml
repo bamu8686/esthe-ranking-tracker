@@ -3,9 +3,8 @@ name: hourly-ranking
 on:
   schedule:
     # GitHub の cron は UTC。日本時間との差は9時間ちょうどなので「毎時5分」はそのまま毎時5分。
-    - cron: "5 * * * *"    # 本番: 毎時5分ごろ
-    - cron: "25 * * * *"   # 予備: 5分の実行が抜けたときだけ取る
-    - cron: "45 * * * *"   # 予備: 同上
+    - cron: "5 * * * *"    # 本番: 毎時5分ごろ。失敗したエリアはこの中で5分ごとに取り直す
+    - cron: "35 * * * *"   # 予備: 5分の実行が GitHub 側で抜けたときだけ取る（取れていれば数秒で終わる）
   workflow_dispatch: {}
   # スクリプトや設定を変えたときに1回動かして確認する（データのコミットでは動かない）
   push:
@@ -25,7 +24,9 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 58
+    env:
+      TZ: Asia/Tokyo
     steps:
       - uses: actions/checkout@v4
 
@@ -33,28 +34,40 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Fetch rankings
-        env:
-          TZ: Asia/Tokyo
-        run: |
-          # 定期実行はその時間枠がまだ取れていないエリアだけ取る（予備の実行と重複しない）
-          # 手動実行・コード変更時の確認は data_test/ に書き、本番データに混ぜない（生HTMLも保存）
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            python scripts/fetch_rankings.py --skip-if-done
-            python scripts/coverage.py
-          else
-            DATA_DIR=data_test SAVE_RAW=1 python scripts/fetch_rankings.py
-          fi
-
-      - name: Commit
+      - name: Fetch rankings (retry every 5 min until :55)
         run: |
           git config user.name "ranking-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
-          git commit -m "data: $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M') JST"
-          for i in 1 2 3 4; do
-            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
-            sleep $((i * 5))
+
+          commit() {
+            git add -A
+            if git diff --cached --quiet; then return 0; fi
+            git commit -q -m "data: $(date '+%Y-%m-%d %H:%M') JST"
+            for i in 1 2 3 4; do
+              git pull -q --rebase origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && return 0
+              sleep $((i * 5))
+            done
+            return 1
+          }
+
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            # 手動実行・コード変更時の確認は data_test/ に書き、本番データに混ぜない（生HTMLも保存）
+            DATA_DIR=data_test SAVE_RAW=1 python scripts/fetch_rankings.py || true
+            commit
+            exit 0
+          fi
+
+          start_hour=$(date +%H)
+          while true; do
+            rc=0
+            python scripts/fetch_rankings.py --skip-if-done || rc=$?
+            python scripts/coverage.py
+            commit
+            [ "$rc" -eq 0 ] && exit 0
+            # 同じ時間枠のうち（55分まで）は5分ごとに取り直す
+            if [ "$(date +%H)" != "$start_hour" ] || [ "$(date +%-M)" -ge 50 ]; then
+              echo "::error::この時間枠で取れなかったエリアがあります（COVERAGE.md / data/runs.csv を確認）"
+              exit 1   # 失敗で終わると GitHub から通知メールが届く
+            fi
+            sleep 300
           done
-          exit 1

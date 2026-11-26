@@ -306,9 +306,9 @@ def main():
         w.writeheader()
         w.writerows(sorted(shops.values(), key=lambda r: (r["area_slug"], r["first_seen_jst"])))
 
-    # 失敗があっても workflow は成功扱いにして、記録をコミットする（失敗は COVERAGE.md で見える）
+    # 記録は失敗があっても書き出す。終了コード 2 = まだ取れていないエリアがある（ワークフローが取り直す）
     print(f"failures={failures}")
-    return 0
+    return 2 if failures else 0
 
 
 if __name__ == "__main__":
