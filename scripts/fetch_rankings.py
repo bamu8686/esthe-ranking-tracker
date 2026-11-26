@@ -5,7 +5,7 @@
 標準ライブラリだけで動く。
 
 出力:
-  data/rankings/YYYY/YYYY-MM-DD.csv  1行 = 1回の取得 × 1エリア × 1順位（日付は日本時間）
+  data/rankings/YYYY/YYYY-MM-DD.csv  1行 = 1回の取得 × 1エリア × 1順位（日付は日本時間、前日以前は .csv.gz）
   data/runs.csv                      1行 = 1回の取得 × 1エリア（取得できたかの記録）
   data/shops.csv                     店舗マスタ（UUID・店名・初出/最終確認時刻）
   data/raw/...                       解析に失敗したときだけ生HTMLを保存
@@ -266,7 +266,8 @@ def main():
         if not ok:
             failures += 1
 
-        for n in got:
+        # 1〜TOP_N 位がそろっていれば成功。保存はページに出ている全順位（20位の境目を出入りする店舗も追えるように）
+        for n in sorted(ranks):
             u = ranks[n]
             name = parser.names.get(u, "")
             rank_rows.append({
@@ -294,6 +295,11 @@ def main():
         print(f"{area['slug']:15s} status={status} ranks={len(got)} ok={ok} {note}")
 
     append_csv(DATA / "rankings" / slot.strftime("%Y") / f"{slot:%Y-%m-%d}.csv", RANK_COLUMNS, rank_rows)
+    # 前日までの日別ファイルは gzip で圧縮する（pandas はそのまま読める）
+    for f in (DATA / "rankings").glob("*/*.csv"):
+        if f.stem < f"{slot:%Y-%m-%d}":
+            f.with_suffix(".csv.gz").write_bytes(gzip.compress(f.read_bytes()))
+            f.unlink()
     append_csv(runs_path, RUN_COLUMNS, run_rows)
     with (DATA / "shops.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=SHOP_COLUMNS)
