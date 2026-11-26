@@ -1,0 +1,53 @@
+name: hourly-ranking
+
+on:
+  # 毎時の定期実行は、手動実行での確認が済んでから有効にする。
+  # schedule:
+  #   # GitHub の cron は UTC。日本時間との差は9時間ちょうどなので「毎時5分」はそのまま毎時5分。
+  #   - cron: "5 * * * *"    # 本番: 毎時5分ごろ
+  #   - cron: "25 * * * *"   # 予備: 5分の実行が抜けたときだけ取る
+  #   - cron: "45 * * * *"   # 予備: 同上
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hourly-ranking
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch rankings
+        env:
+          TZ: Asia/Tokyo
+        run: |
+          # 定期実行はその時間枠がまだ取れていないエリアだけ取る（予備の実行と重複しない）
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            python scripts/fetch_rankings.py --skip-if-done
+          else
+            python scripts/fetch_rankings.py
+          fi
+          python scripts/coverage.py
+
+      - name: Commit
+        run: |
+          git config user.name "ranking-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data COVERAGE.md
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "data: $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M') JST"
+          for i in 1 2 3 4; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

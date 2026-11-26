@@ -1,0 +1,13 @@
+[
+  {"slug": "shinjuku",       "name": "新宿・歌舞伎町",       "prefecture": "東京都"},
+  {"slug": "ikebukuro",      "name": "池袋・目白",           "prefecture": "東京都"},
+  {"slug": "yokohama",       "name": "横浜・関内",           "prefecture": "神奈川県"},
+  {"slug": "kawasaki",       "name": "川崎・鶴見",           "prefecture": "神奈川県"},
+  {"slug": "chiba",          "name": "千葉",                 "prefecture": "千葉県"},
+  {"slug": "funabashi",      "name": "船橋・西船橋",         "prefecture": "千葉県"},
+  {"slug": "omiya",          "name": "大宮・さいたま",       "prefecture": "埼玉県"},
+  {"slug": "nishikawaguchi", "name": "西川口・蕨",           "prefecture": "埼玉県"},
+  {"slug": "tsukuba",        "name": "茨城西南（つくば・土浦）", "prefecture": "茨城県"},
+  {"slug": "gunma",          "name": "群馬・高崎",           "prefecture": "群馬県"},
+  {"slug": "hamamatsu",      "name": "浜松・掛川",           "prefecture": "静岡県"}
+]

@@ -1,0 +1,59 @@
+# メンズエステ順位の毎時計測
+
+全国メンズエステランキング（https://www.esthe-ranking.jp/ ）のメンズエステ部門（`/{エリア}/ippan/`）について、
+11エリアの1〜20位を毎時5分ごろ（日本時間）に記録する。目的はエリア別・店舗別・時間帯別の比較から順位の決まり方を分析すること。
+
+- 取得状況は [COVERAGE.md](COVERAGE.md)（毎回更新）で確認できる。
+- 対象エリアは [areas.json](areas.json)。追加・削除はこのファイルを編集するだけ。
+
+## 動き方
+
+GitHub Actions（`.github/workflows/hourly.yml`）が毎時5分に動く。GitHub の定期実行は混雑で遅れたり抜けたりするので、
+毎時25分と45分にも予備の実行があり、その時間枠をまだ取れていないエリアだけを取る。実際に取った時刻は `fetched_at_jst` と `delay_min` に残る。
+1回で11ページを、1ページごとに4秒あけて取る。
+
+## データ
+
+### data/rankings/YYYY/YYYY-MM-DD.csv（1行 = 1回の取得 × 1エリア × 1順位）
+
+| 列 | 内容 |
+|---|---|
+| slot_jst | 時間枠（例 `2026-11-27 13:00`）。エリア間・日付間を比べるときの時間の軸 |
+| fetched_at_jst | 実際に取得した時刻 |
+| delay_min | 時間枠の0分から何分遅れて取ったか |
+| area_slug / area_name / prefecture | エリア |
+| rank | 順位（PR枠は数えない） |
+| shop_uuid | 店舗ID。店名が変わっても同じ |
+| shop_name | 店名 |
+| has_thumbnail | 店舗サムネイルがあるか（1=有料プランの目印、0=テキストのみ） |
+| in_pr_slot | その回、PR枠にも出ていたか |
+| today_staff / therapist_count | 「本日出勤N名」「セラピストN名」 |
+| tab_total_shops | タブに出ているメンズエステ店の総数 |
+
+### data/runs.csv（1行 = 1回の取得 × 1エリア）
+
+取れたかどうかの記録。`ok=1` は1〜20位がそろって取れたもの。失敗した回の生HTMLは `data/raw/` に残る。
+
+### data/shops.csv
+
+店舗マスタ（UUID、店名、エリア、初めて見た時刻、最後に見た時刻）。
+
+## 分析の例（pandas）
+
+```python
+import pandas as pd, glob
+df = pd.concat(pd.read_csv(f) for f in glob.glob("data/rankings/*/*.csv"))
+df["slot"] = pd.to_datetime(df["slot_jst"])
+df["hour"] = df["slot"].dt.hour
+
+# 時間帯ごとに、前の時間から順位が変わった店舗の割合（更新・リセットの時刻探し）
+df = df.sort_values(["area_slug", "shop_uuid", "slot"])
+df["moved"] = df.groupby(["area_slug", "shop_uuid"])["rank"].diff().fillna(0).ne(0)
+print(df.pivot_table(index="hour", columns="area_slug", values="moved", aggfunc="mean").round(2))
+
+# ずっと上位にいる店舗（20位以内にいた割合と平均順位）
+n_slots = df.groupby("area_slug")["slot"].nunique()
+s = df.groupby(["area_slug", "shop_uuid", "shop_name"]).agg(times=("rank", "size"), avg_rank=("rank", "mean"))
+s["share_in_top20"] = s["times"] / s.index.get_level_values(0).map(n_slots)
+print(s.sort_values(["area_slug", "avg_rank"]))
+```
