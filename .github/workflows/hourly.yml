@@ -8,6 +8,13 @@ on:
   #   - cron: "25 * * * *"   # 予備: 5分の実行が抜けたときだけ取る
   #   - cron: "45 * * * *"   # 予備: 同上
   workflow_dispatch: {}
+  # スクリプトや設定を変えたときに1回動かして確認する（データのコミットでは動かない）
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "areas.json"
+      - ".github/workflows/hourly.yml"
 
 permissions:
   contents: write
