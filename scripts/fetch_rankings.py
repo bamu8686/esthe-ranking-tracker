@@ -289,7 +289,7 @@ def main():
 
         run_rows.append({
             "slot_jst": slot_s, "fetched_at_jst": fetched_s, "delay_min": delay,
-            "area_slug": area["slug"], "http_status": status, "ranks_parsed": len(got),
+            "area_slug": area["slug"], "http_status": status, "ranks_parsed": len([n for n in ranks if n <= SAVE_N]),
             "ok": int(ok), "note": note, "github_run_id": run_id,
         })
         print(f"{area['slug']:15s} status={status} ranks={len(got)} ok={ok} {note}")
