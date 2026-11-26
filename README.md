@@ -1,7 +1,7 @@
 # メンズエステ順位の毎時計測
 
 全国メンズエステランキング（https://www.esthe-ranking.jp/ ）のメンズエステ部門（`/{エリア}/ippan/`）について、
-11エリアの順位を毎時5分ごろ（日本時間）に記録する。分析の主対象は1〜20位だが、20位の境目を出入りする店舗も追えるように、ページに出ている全順位を保存する。目的はエリア別・店舗別・時間帯別の比較から順位の決まり方を分析すること。
+11エリアの1〜20位を毎時5分ごろ（日本時間）に記録する。目的はエリア別・店舗別・時間帯別の比較から順位の決まり方を分析すること。
 
 - 取得状況は [COVERAGE.md](COVERAGE.md)（毎回更新）で確認できる。
 - 対象エリアは [areas.json](areas.json)。追加・削除はこのファイルを編集するだけ。
@@ -16,7 +16,7 @@ GitHub Actions（`.github/workflows/hourly.yml`）が毎時5分に動く。GitHu
 
 ### data/rankings/YYYY/YYYY-MM-DD.csv（1行 = 1回の取得 × 1エリア × 1順位）
 
-前日以前のファイルは `.csv.gz` に圧縮される（pandas はそのまま読める）。1〜20位だけを見るときは `rank <= 20` で絞る。
+前日以前のファイルは `.csv.gz` に圧縮される（pandas はそのまま読める）。
 
 | 列 | 内容 |
 |---|---|
@@ -24,7 +24,7 @@ GitHub Actions（`.github/workflows/hourly.yml`）が毎時5分に動く。GitHu
 | fetched_at_jst | 実際に取得した時刻 |
 | delay_min | 時間枠の0分から何分遅れて取ったか |
 | area_slug / area_name / prefecture | エリア |
-| rank | 順位（PR枠は数えない。全順位を保存） |
+| rank | 順位（PR枠は数えない） |
 | shop_uuid | 店舗ID。店名が変わっても同じ |
 | shop_name | 店名 |
 | has_thumbnail | 店舗サムネイルがあるか（1=有料プランの目印、0=テキストのみ） |
@@ -45,7 +45,6 @@ GitHub Actions（`.github/workflows/hourly.yml`）が毎時5分に動く。GitHu
 ```python
 import pandas as pd, glob
 df = pd.concat(pd.read_csv(f) for f in glob.glob("data/rankings/*/*.csv*"))
-top = df[df["rank"] <= 20]
 df["slot"] = pd.to_datetime(df["slot_jst"])
 df["hour"] = df["slot"].dt.hour
 

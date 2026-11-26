@@ -266,8 +266,7 @@ def main():
         if not ok:
             failures += 1
 
-        # 1〜TOP_N 位がそろっていれば成功。保存はページに出ている全順位（20位の境目を出入りする店舗も追えるように）
-        for n in sorted(ranks):
+        for n in got:  # 1〜TOP_N 位だけを保存
             u = ranks[n]
             name = parser.names.get(u, "")
             rank_rows.append({
