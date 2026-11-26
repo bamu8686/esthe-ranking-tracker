@@ -9,6 +9,7 @@
   data/shop_stats/YYYY/YYYY-MM-DD.csv  同じ店舗の付帯情報（出勤・在籍・クーポン・動画の数）
   data/news/YYYY/YYYY-MM-DD.csv        エリアの新着ニュース（初めて見た回だけ1行）
   data/pickup/YYYY/YYYY-MM-DD.csv      店長一押しセラピストの並び（毎回）
+  data/area_stats/YYYY/YYYY-MM-DD.csv  エリア統計（全店舗数・登録セラピスト数・料金相場）。1日1回
   data/runs.csv                      1行 = 1回の取得 × 1エリア（取得できたかの記録）
   data/shops.csv                     店舗マスタ（UUID・店名・初出/最終確認時刻）
   data/raw/...                       解析に失敗したときだけ生HTMLを保存
@@ -19,6 +20,7 @@ import argparse
 import csv
 import datetime as dt
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -49,7 +51,10 @@ RANK_COLUMNS = [
 STATS_COLUMNS = [
     "slot_jst", "area_slug", "rank", "shop_uuid",
     "today_staff", "therapist_count", "coupon_count", "video_count", "tab_total_shops",
+    "pr_slot_after_rank", "business_type", "net_reserve", "tags", "tag_count",
+    "before_opening", "new_icon", "min_price_text", "min_price_yen", "description_hash",
 ]
+AREA_STATS_COLUMNS = ["date_jst", "slot_jst", "area_slug", "label", "value", "value_num"]
 NEWS_COLUMNS = [
     "first_seen_slot_jst", "area_slug", "news_id", "posted_at_jst", "news_type",
     "shop_uuid", "shop_name", "title",
@@ -76,6 +81,7 @@ NEWS_RE = re.compile(
     r'<p>(.*?)</p>\s*<div class="news-shopname2">(.*?)</div>', re.S)
 PICKUP_CARD_RE = re.compile(rf'<a href="/therapist/({UUID})/#therapist-detail-(\d+)"[^>]*>(.*?)</a>', re.S)
 TAG_RE = re.compile(r"<[^>]+>")
+AREA_STAT_RE = re.compile(r'<dl class="ht-flex"><dt>(.*?)</dt><dd>(.*?)</dd></dl>', re.S)
 
 
 class RankingParser(HTMLParser):
@@ -184,18 +190,22 @@ class RankingParser(HTMLParser):
 
     def result(self):
         ranks: dict[int, str] = {}
-        pr: set[str] = set()
-        pending = None  # ("rank", n) or ("pr",)
+        pr: dict[str, int] = {}  # PR枠の店舗 → 何位の下に出たか
+        pending = None  # ("rank", n) or ("pr", 直前の順位)
+        last_rank = 0
         for ev in self.events:
-            if ev[0] in ("rank", "pr"):
+            if ev[0] == "rank":
                 pending = ev
+                last_rank = ev[1]
+            elif ev[0] == "pr":
+                pending = ("pr", last_rank)
             elif ev[0] == "shop" and pending:
                 if pending[0] == "rank":
                     n = pending[1]
                     if n not in ranks:  # 最初に出たものを採用
                         ranks[n] = ev[1]
                 else:
-                    pr.add(ev[1])
+                    pr.setdefault(ev[1], pending[1])
                 pending = None
         return ranks, pr
 
@@ -235,6 +245,49 @@ def parse_pickup(html: str) -> list[dict]:
     return out
 
 
+def card_features(html: str, area: str, uuid: str) -> dict:
+    """一覧の店舗カード（shop-ranking の div 1つ分）から残りの項目を取る。"""
+    h3 = html.find(f'<h3><a href="/{area}/shop-detail/{uuid}/"')
+    if h3 < 0:
+        return {}
+    start = html.rfind('class="shop-ranking', 0, h3)
+    end = html.find('class="shop-ranking', h3)
+    card = html[start if start >= 0 else h3: end if end > 0 else h3 + 12000]
+    f = {}
+    m = re.search(r'<span class="badge badge-blue[^"]*">([^<]*)</span>', card)
+    f["business_type"] = _text(m.group(1)) if m else ""
+    f["net_reserve"] = int(f"/shop-detail/{uuid}/reserve/" in card)
+    c1 = card.find("ranking_c1badge")
+    tags = [_text(t) for t in re.findall(r'<a class="badge[^"]*"[^>]*>(.*?)</a>', card[c1:])] if c1 >= 0 else []
+    f["tags"] = "|".join(tags)
+    f["tag_count"] = len(tags)
+    f["before_opening"] = int("オープン前" in card)
+    f["new_icon"] = int('alt="NEW"' in card)
+    m = re.search(r'class="thera-price-box">(.*?)</li>', card, re.S)
+    price = _text(m.group(1)).replace("⁄", " ") if m else ""
+    f["min_price_text"] = price
+    m = re.search(r"([\d,]+)\s*円", price)
+    f["min_price_yen"] = int(m.group(1).replace(",", "")) if m else ""
+    m = re.search(r'class="[^"]*rd-description[^"]*">(.*?)</p>', card, re.S)
+    f["description_hash"] = hashlib.md5(_text(m.group(1)).encode()).hexdigest()[:10] if m else ""
+    return f
+
+
+def parse_area_stats(html: str) -> list[dict]:
+    i = html.find('class="area-stats"')
+    if i < 0:
+        return []
+    out = []
+    for m in AREA_STAT_RE.finditer(html, i, i + 30000):
+        label = _text(m.group(1)).rstrip(":： ")
+        value = _text(m.group(2))
+        num = re.search(r"[\d,]+", value)
+        out.append({"label": label, "value": value, "value_num": num.group(0).replace(",", "") if num else ""})
+    for m in re.finditer(r"<tr><th>(\d+分)</th><td>(.*?)</td>", html[i:i + 30000]):
+        out.append({"label": f"コース料金相場 {m.group(1)}", "value": _text(m.group(2)), "value_num": ""})
+    return out
+
+
 def read_rows_any(path: Path) -> list[dict]:
     """.csv と .csv.gz のどちらでも読む。"""
     for p in (path, path.with_suffix(".csv.gz")):
@@ -262,6 +315,15 @@ def read_csv(path: Path) -> list[dict]:
 
 def append_csv(path: Path, columns: list[str], rows: list[dict]):
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        with path.open(newline="", encoding="utf-8") as f:
+            header = next(csv.reader(f), [])
+        if header != columns:  # 列を増やしたときは既存の行を新しい列で書き直す（足りない列は空）
+            old = read_csv(path)
+            with path.open("w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+                w.writeheader()
+                w.writerows(old)
     new = not path.exists()
     with path.open("a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=columns)
@@ -293,6 +355,10 @@ def main():
         print("coupons", list(p.coupons.items())[:3], "videos", list(p.videos.items())[:3])
         nw = parse_news(html_s); pk = parse_pickup(html_s)
         print("news", len(nw), nw[:2]); print("pickup", len(pk), pk[:2])
+        print("pr", pr)
+        for n in (1, 2, 20):
+            print(n, card_features(html_s, args.area, ranks[n]))
+        print("area_stats", parse_area_stats(html_s))
         return 0
 
     areas = json.loads(Path(args.areas).read_text(encoding="utf-8"))
@@ -309,8 +375,10 @@ def main():
     shops = {r["shop_uuid"]: r for r in read_csv(DATA / "shops.csv")}
     run_id = os.environ.get("GITHUB_RUN_ID", "local")
     rank_rows, stat_rows, news_rows, pickup_rows, run_rows, failures = [], [], [], [], [], 0
+    area_rows = []
     day = f"{slot:%Y-%m-%d}"
     prev_day = f"{slot - dt.timedelta(days=1):%Y-%m-%d}"
+    stats_done = {r["area_slug"] for r in read_rows_any(DATA / "area_stats" / day[:4] / f"{day}.csv")}
     seen_news = {(r["area_slug"], r["news_id"]) for d in (day, prev_day)
                  for r in read_rows_any(DATA / "news" / d[:4] / f"{d}.csv")}
 
@@ -356,11 +424,14 @@ def main():
                 "area_slug": area["slug"], "rank": n, "shop_uuid": u, "shop_name": name,
                 "has_thumbnail": int(u in parser.thumbs), "in_pr_slot": int(u in pr),
             })
+            cf = card_features(html, area["slug"], u)
             stat_rows.append({
                 "slot_jst": slot_s, "area_slug": area["slug"], "rank": n, "shop_uuid": u,
                 "today_staff": parser.staff.get(u, ""), "therapist_count": parser.therapists.get(u, ""),
                 "coupon_count": parser.coupons.get(u, ""), "video_count": parser.videos.get(u, ""),
                 "tab_total_shops": parser.tab_total if parser.tab_total is not None else "",
+                "pr_slot_after_rank": pr.get(u, ""),
+                **{k: cf.get(k, "") for k in STATS_COLUMNS[10:]},
             })
             s = shops.get(u)
             if s:
@@ -379,6 +450,9 @@ def main():
                     news_rows.append({"first_seen_slot_jst": slot_s, "area_slug": area["slug"], **nw})
             for pk in parse_pickup(html):
                 pickup_rows.append({"slot_jst": slot_s, "area_slug": area["slug"], **pk})
+            if area["slug"] not in stats_done:
+                for st in parse_area_stats(html):
+                    area_rows.append({"date_jst": day, "slot_jst": slot_s, "area_slug": area["slug"], **st})
 
         run_rows.append({
             "slot_jst": slot_s, "fetched_at_jst": fetched_s, "delay_min": delay,
@@ -388,10 +462,11 @@ def main():
         print(f"{area['slug']:15s} status={status} ranks={len(got)} ok={ok} {note}")
 
     for kind, cols, rows in (("rankings", RANK_COLUMNS, rank_rows), ("shop_stats", STATS_COLUMNS, stat_rows),
-                             ("news", NEWS_COLUMNS, news_rows), ("pickup", PICKUP_COLUMNS, pickup_rows)):
+                             ("news", NEWS_COLUMNS, news_rows), ("pickup", PICKUP_COLUMNS, pickup_rows),
+                             ("area_stats", AREA_STATS_COLUMNS, area_rows)):
         append_csv(DATA / kind / day[:4] / f"{day}.csv", cols, rows)
     # 前日までの日別ファイルは gzip で圧縮する（pandas はそのまま読める）
-    for f in [f for k in ("rankings", "shop_stats", "news", "pickup") for f in (DATA / k).glob("*/*.csv")]:
+    for f in [f for k in ("rankings", "shop_stats", "news", "pickup", "area_stats") for f in (DATA / k).glob("*/*.csv")]:
         if f.stem < f"{slot:%Y-%m-%d}":
             f.with_suffix(".csv.gz").write_bytes(gzip.compress(f.read_bytes()))
             f.unlink()

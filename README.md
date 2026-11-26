@@ -34,7 +34,20 @@ GitHub 側の都合で5分の実行自体が起きなかったときのために
 
 ### data/shop_stats/YYYY/YYYY-MM-DD.csv（順位の表と同じ行の付帯情報）
 
-`slot_jst, area_slug, rank, shop_uuid` に加えて、`today_staff`（本日出勤）、`therapist_count`（在籍）、`coupon_count`（クーポン枚数）、`video_count`（動画件数）、`tab_total_shops`（タブの店舗総数）。
+`slot_jst, area_slug, rank, shop_uuid` に加えて、一覧の店舗カードに出ている次の項目。
+
+| 列 | 内容 |
+|---|---|
+| today_staff / therapist_count | 本日出勤 / 在籍セラピスト数 |
+| coupon_count / video_count | クーポン枚数 / 動画件数 |
+| tab_total_shops | タブの店舗総数 |
+| pr_slot_after_rank | その回PR枠に出ていれば、何位の下の枠か（3 か 6） |
+| business_type | 業態（店舗型 など） |
+| net_reserve | ネット予約ボタンがあるか |
+| tags / tag_count | こだわりタグ（`|` 区切り）とその数 |
+| before_opening / new_icon | 「オープン前」/ 新着（NEW）アイコン |
+| min_price_text / min_price_yen | 最安料金の表示（例 `60分 14,000円～`）と金額 |
+| description_hash | 紹介文の指紋。値が変わったら紹介文を書き換えたということ |
 
 ### data/news/YYYY/YYYY-MM-DD.csv（エリアの新着ニュース）
 
@@ -43,6 +56,10 @@ GitHub 側の都合で5分の実行自体が起きなかったときのために
 ### data/pickup/YYYY/YYYY-MM-DD.csv（店長一押し・おすすめセラピスト）
 
 毎回の並び順。`slot_jst, area_slug, position, shop_uuid, therapist_id, therapist_name, is_new`。
+
+### data/area_stats/YYYY/YYYY-MM-DD.csv（エリア統計、1日1回）
+
+一覧ページ下の統計欄。`date_jst, slot_jst, area_slug, label, value, value_num`（例: 全店舗数、登録セラピスト人数合計、1時間あたり平均額相場、コース料金相場60/90/120分）。
 
 ### data/runs.csv / data/shops.csv
 
@@ -54,6 +71,7 @@ GitHub 側の都合で5分の実行自体が起きなかったときのために
 python scripts/extract.py --cols slot_jst,area_slug,rank,shop_name               # 順位と店名だけ
 python scripts/extract.py --area shinjuku --from 2026-11-27 --to 2026-12-03 --max-rank 20 -o shinjuku.csv
 python scripts/extract.py --kind shop_stats --cols slot_jst,shop_uuid,coupon_count,video_count
+--kind は rankings（既定）/ shop_stats / news / pickup / area_stats
 ```
 
 pandas なら `pd.read_csv(f, usecols=["slot_jst", "area_slug", "rank", "shop_name"])` のように列を指定して読む。
