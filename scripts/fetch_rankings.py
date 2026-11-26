@@ -70,11 +70,11 @@ SHOP_COLUMNS = ["shop_uuid", "shop_name", "area_slug", "first_seen_jst", "last_s
 
 RANK_RE = re.compile(r"^\s*(\d{1,3})\s*位\s*$")
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-STAFF_RE = re.compile(r"本日出勤\s*(\d+)\s*名")
-THERAPIST_RE = re.compile(r"セラピスト\s*(\d+)\s*名")
+STAFF_RE = re.compile(r"本日出勤\s*(\d+|-)\s*(?:名)?")
+THERAPIST_RE = re.compile(r"セラピスト\s*(\d+|-)\s*(?:名)?")
 TAB_RE = re.compile(r"メンズエステ店\s*(\d+)")
-COUPON_RE = re.compile(r"クーポン\s*(\d+)\s*枚")
-VIDEO_RE = re.compile(r"動画\s*(\d+)\s*件")
+COUPON_RE = re.compile(r"クーポン\s*(\d+|-)\s*(?:枚)?")   # 「-」は0件
+VIDEO_RE = re.compile(r"動画\s*(\d+|-)\s*(?:件)?")
 NEWS_RE = re.compile(
     rf'<a href="/[^/"]+/shop-detail/({UUID})/news/#news(\d+)"[^>]*>\s*<div class="blog-thumb">\s*'
     r'<span class="badge[^"]*">([^<]*)</span>\s*<time datetime="([^"]+)"[^>]*>.*?</time>\s*'
@@ -82,6 +82,10 @@ NEWS_RE = re.compile(
 PICKUP_CARD_RE = re.compile(rf'<a href="/therapist/({UUID})/#therapist-detail-(\d+)"[^>]*>(.*?)</a>', re.S)
 TAG_RE = re.compile(r"<[^>]+>")
 AREA_STAT_RE = re.compile(r'<dl class="ht-flex"><dt>(.*?)</dt><dd>(.*?)</dd></dl>', re.S)
+
+
+def _num(v: str) -> int:
+    return 0 if v == "-" else int(v)
 
 
 class RankingParser(HTMLParser):
@@ -169,16 +173,16 @@ class RankingParser(HTMLParser):
             text = "".join(self._block)
             m = STAFF_RE.search(text)
             if m and u not in self.staff:
-                self.staff[u] = int(m.group(1))
+                self.staff[u] = _num(m.group(1))
             m = THERAPIST_RE.search(text)
             if m and u not in self.therapists:
-                self.therapists[u] = int(m.group(1))
+                self.therapists[u] = _num(m.group(1))
             m = COUPON_RE.search(text)
             if m and u not in self.coupons:
-                self.coupons[u] = int(m.group(1))
+                self.coupons[u] = _num(m.group(1))
             m = VIDEO_RE.search(text)
             if m and u not in self.videos:
-                self.videos[u] = int(m.group(1))
+                self.videos[u] = _num(m.group(1))
         self._block = []
 
     def close(self):
@@ -258,7 +262,8 @@ def card_features(html: str, area: str, uuid: str) -> dict:
     f["business_type"] = _text(m.group(1)) if m else ""
     f["net_reserve"] = int(f"/shop-detail/{uuid}/reserve/" in card)
     c1 = card.find("ranking_c1badge")
-    tags = [_text(t) for t in re.findall(r'<a class="badge[^"]*"[^>]*>(.*?)</a>', card[c1:])] if c1 >= 0 else []
+    c1_end = card.find("</div>", c1)
+    tags = [_text(t) for t in re.findall(r'<a class="badge[^"]*"[^>]*>(.*?)</a>', card[c1:c1_end])] if c1 >= 0 else []
     f["tags"] = "|".join(tags)
     f["tag_count"] = len(tags)
     f["before_opening"] = int("オープン前" in card)
