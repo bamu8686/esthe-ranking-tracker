@@ -30,7 +30,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / os.environ.get("DATA_DIR", "data")
 JST = dt.timezone(dt.timedelta(hours=9))
 BASE = "https://www.esthe-ranking.jp"
-TOP_N = int(os.environ.get("TOP_N", "20"))
+TOP_N = int(os.environ.get("TOP_N", "20"))     # 1〜TOP_N 位がそろっていれば成功
+SAVE_N = int(os.environ.get("SAVE_N", "30"))   # 保存は1〜SAVE_N 位
 SLEEP_SEC = float(os.environ.get("SLEEP_SEC", "4"))
 USER_AGENT = os.environ.get(
     "USER_AGENT",
@@ -266,7 +267,7 @@ def main():
         if not ok:
             failures += 1
 
-        for n in got:  # 1〜TOP_N 位だけを保存
+        for n in [n for n in sorted(ranks) if n <= SAVE_N]:  # 1〜SAVE_N 位を保存
             u = ranks[n]
             name = parser.names.get(u, "")
             rank_rows.append({
