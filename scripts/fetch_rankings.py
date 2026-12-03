@@ -95,6 +95,8 @@ class RankingParser(HTMLParser):
     - 「PR」ラベルの後に出る店舗は PR 枠として扱い、順位には数えない。
     - マーカーの後に最初に出る /{area}/shop-detail/{UUID}/ のリンクを、その順位の店舗とする。
     - <a href=shop-detail/UUID> の中に /uploads/ の画像があればサムネイル有り（有料プランの目印）。
+    - PR 枠の店舗は同じページに PR 広告カードと本来の順位カードの2枚が出る。出勤・在籍などの数は
+      本来の順位カードから取り、そちらに無いときだけ PR カードの値を使う。
     """
 
     def __init__(self, area_slug: str):
@@ -107,6 +109,9 @@ class RankingParser(HTMLParser):
         self.therapists: dict[str, int] = {}
         self.coupons: dict[str, int] = {}
         self.videos: dict[str, int] = {}
+        self._pr_counts: dict[str, dict[str, int]] = {}  # PRカードから拾った数（予備）
+        self._pr_pending = False   # 「PR」ラベルを見て、まだ店舗リンクが来ていない
+        self._block_is_pr = False  # いまの店舗ブロックが PR カード
         self.tab_total: int | None = None
         self._a_uuid: str | None = None
         self._a_text: list[str] = []
@@ -127,12 +132,15 @@ class RankingParser(HTMLParser):
                 self.events.append(("shop", self._a_uuid))
                 if self._a_uuid != self._last_uuid:
                     self._flush()
+                    self._block_is_pr = self._pr_pending
+                    self._pr_pending = False
                 self._last_uuid = self._a_uuid
         elif tag == "img":
             alt = (a.get("alt") or "").strip()
             m = RANK_RE.match(alt)
             if m:
                 self.events.append(("rank", int(m.group(1))))
+                self._new_card(pr=False)
             src = a.get("src") or a.get("data-src") or ""
             if self._a_uuid and "/uploads/" in src:
                 self.thumbs.add(self._a_uuid)
@@ -158,36 +166,44 @@ class RankingParser(HTMLParser):
         m = RANK_RE.match(s)
         if m:
             self.events.append(("rank", int(m.group(1))))
+            self._new_card(pr=False)
             return
         if s == "PR":
             self.events.append(("pr",))
+            self._new_card(pr=True)
             return
         self._all.append(s)
         if self._last_uuid:
             self._block.append(s)
+
+    def _new_card(self, pr: bool):
+        """順位マーカーか「PR」ラベル = 次のカードの始まり。同じ店のカードが続いても別ブロックにする。"""
+        self._flush()
+        self._last_uuid = None
+        self._pr_pending = pr
 
     def _flush(self):
         """店舗ブロックのテキスト（数字が別要素に分かれていても結合して）から人数を拾う。"""
         u = self._last_uuid
         if u and self._block:
             text = "".join(self._block)
-            m = STAFF_RE.search(text)
-            if m and u not in self.staff:
-                self.staff[u] = _num(m.group(1))
-            m = THERAPIST_RE.search(text)
-            if m and u not in self.therapists:
-                self.therapists[u] = _num(m.group(1))
-            m = COUPON_RE.search(text)
-            if m and u not in self.coupons:
-                self.coupons[u] = _num(m.group(1))
-            m = VIDEO_RE.search(text)
-            if m and u not in self.videos:
-                self.videos[u] = _num(m.group(1))
+            for key, rx in (("staff", STAFF_RE), ("therapists", THERAPIST_RE),
+                            ("coupons", COUPON_RE), ("videos", VIDEO_RE)):
+                m = rx.search(text)
+                if not m:
+                    continue
+                dest = self._pr_counts.setdefault(key, {}) if self._block_is_pr else getattr(self, key)
+                dest.setdefault(u, _num(m.group(1)))
         self._block = []
+        self._block_is_pr = False
 
     def close(self):
         super().close()
         self._flush()
+        for key, vals in self._pr_counts.items():  # 本来のカードに無かった店だけ PR カードの値で補う
+            dest = getattr(self, key)
+            for u, v in vals.items():
+                dest.setdefault(u, v)
         m = TAB_RE.search("".join(self._all))
         if m:
             self.tab_total = int(m.group(1))
@@ -250,13 +266,23 @@ def parse_pickup(html: str) -> list[dict]:
 
 
 def card_features(html: str, area: str, uuid: str) -> dict:
-    """一覧の店舗カード（shop-ranking の div 1つ分）から残りの項目を取る。"""
-    h3 = html.find(f'<h3><a href="/{area}/shop-detail/{uuid}/"')
-    if h3 < 0:
+    """一覧の店舗カード（shop-ranking の div 1つ分）から残りの項目を取る。
+
+    PR 枠の店は「ranking-pr」の広告カードと本来の順位カードの2枚があり、広告カードは料金・タグ・
+    紹介文が入れ替わるので、本来の順位カードを使う（無ければ広告カード）。
+    """
+    head = f'<h3><a href="/{area}/shop-detail/{uuid}/"'
+    cards = []
+    h3 = html.find(head)
+    while h3 >= 0:
+        start = html.rfind('class="', 0, html.rfind("shop-ranking", 0, h3))
+        end = html.find("shop-ranking", h3)
+        end = html.rfind('class="', h3, end) if end > 0 else -1
+        cards.append(html[start if start >= 0 else h3: end if end > h3 else h3 + 12000])
+        h3 = html.find(head, h3 + 1)
+    if not cards:
         return {}
-    start = html.rfind('class="shop-ranking', 0, h3)
-    end = html.find('class="shop-ranking', h3)
-    card = html[start if start >= 0 else h3: end if end > 0 else h3 + 12000]
+    card = next((c for c in cards if "ranking-pr" not in c[:80]), cards[0])
     f = {}
     m = re.search(r'<span class="badge badge-blue[^"]*">([^<]*)</span>', card)
     f["business_type"] = _text(m.group(1)) if m else ""
