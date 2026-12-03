@@ -55,7 +55,7 @@ def get(url: str, timeout=30):
 
 
 class OfficialLink(HTMLParser):
-    """店舗ページで ping が /cc/{UUID}/6/（公式サイトへのクリック）になっているリンク先を拾う。"""
+    """店舗ページで ping が /cc/{UUID}/16/（一覧では 6）（公式サイトへのクリック）になっているリンク先を拾う。"""
 
     def __init__(self, uuid):
         super().__init__()
@@ -65,7 +65,7 @@ class OfficialLink(HTMLParser):
         if tag != "a":
             return
         a = dict(attrs)
-        if re.search(rf"/cc/{self.uuid}/6/?$", a.get("ping") or "") and (a.get("href") or "").startswith("http"):
+        if re.search(rf"/cc/{self.uuid}/1?6/?$", a.get("ping") or "") and (a.get("href") or "").startswith("http"):
             self.urls.append(a["href"])
 
 
