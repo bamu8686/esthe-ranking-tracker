@@ -1,0 +1,12 @@
+fetched_at_jst,kind,area,key,url,final_url,status,bytes,sha1,last_modified,etag,file
+2026-12-03T18:46:02+09:00,ippan,shinjuku,list,https://www.esthe-ranking.jp/shinjuku/ippan/,https://www.esthe-ranking.jp/shinjuku/ippan/,200,872086,d8d75a1f356c,,,ippan__shinjuku__list.html.gz
+2026-12-03T18:46:07+09:00,ippan,ikebukuro,list,https://www.esthe-ranking.jp/ikebukuro/ippan/,https://www.esthe-ranking.jp/ikebukuro/ippan/,200,735946,a1ede57f3874,,,ippan__ikebukuro__list.html.gz
+2026-12-03T18:46:12+09:00,ippan,yokohama,list,https://www.esthe-ranking.jp/yokohama/ippan/,https://www.esthe-ranking.jp/yokohama/ippan/,200,686405,7396b4498d9d,,,ippan__yokohama__list.html.gz
+2026-12-03T18:46:18+09:00,ippan,kawasaki,list,https://www.esthe-ranking.jp/kawasaki/ippan/,https://www.esthe-ranking.jp/kawasaki/ippan/,200,409121,f165383370a7,,,ippan__kawasaki__list.html.gz
+2026-12-03T18:46:23+09:00,ippan,chiba,list,https://www.esthe-ranking.jp/chiba/ippan/,https://www.esthe-ranking.jp/chiba/ippan/,200,583294,e38ddfe1cef3,,,ippan__chiba__list.html.gz
+2026-12-03T18:46:28+09:00,ippan,funabashi,list,https://www.esthe-ranking.jp/funabashi/ippan/,https://www.esthe-ranking.jp/funabashi/ippan/,200,569923,6167b9027b8c,,,ippan__funabashi__list.html.gz
+2026-12-03T18:46:33+09:00,ippan,omiya,list,https://www.esthe-ranking.jp/omiya/ippan/,https://www.esthe-ranking.jp/omiya/ippan/,200,599387,6186e6e15545,,,ippan__omiya__list.html.gz
+2026-12-03T18:46:38+09:00,ippan,nishikawaguchi,list,https://www.esthe-ranking.jp/nishikawaguchi/ippan/,https://www.esthe-ranking.jp/nishikawaguchi/ippan/,200,392934,0f256383569a,,,ippan__nishikawaguchi__list.html.gz
+2026-12-03T18:46:43+09:00,ippan,tsukuba,list,https://www.esthe-ranking.jp/tsukuba/ippan/,https://www.esthe-ranking.jp/tsukuba/ippan/,200,461439,ea1a5e9ae2e0,,,ippan__tsukuba__list.html.gz
+2026-12-03T18:46:48+09:00,ippan,gunma,list,https://www.esthe-ranking.jp/gunma/ippan/,https://www.esthe-ranking.jp/gunma/ippan/,200,575602,aa20299eabdc,,,ippan__gunma__list.html.gz
+2026-12-03T18:46:53+09:00,ippan,hamamatsu,list,https://www.esthe-ranking.jp/hamamatsu/ippan/,https://www.esthe-ranking.jp/hamamatsu/ippan/,200,465299,8ec2bf298a63,,,ippan__hamamatsu__list.html.gz
