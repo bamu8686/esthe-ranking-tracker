@@ -106,6 +106,12 @@ def main():
                 targets[a].append(u)
 
     if mode == "full":
+        # 前回の full で取った店も続けて取る（上位に上がって15〜30位から外れた店の「後」を取るため）
+        prev = sorted(d for d in out.parent.glob("*_full") if d != out and (d / "manifest.csv").exists())
+        if prev:
+            for r in csv.DictReader((prev[-1] / "manifest.csv").open(encoding="utf-8")):
+                if r["kind"] == "shop" and r["key"] not in targets.setdefault(r["area"], []):
+                    targets[r["area"]].append(r["key"])
         save("top", "-", "top", f"{BASE}/")
         for n in PREFS:
             save("pref", "-", str(n), f"{BASE}/prefecture/{n}/")
