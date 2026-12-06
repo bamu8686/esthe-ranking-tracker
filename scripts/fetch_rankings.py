@@ -37,7 +37,7 @@ JST = dt.timezone(dt.timedelta(hours=9))
 BASE = "https://www.esthe-ranking.jp"
 TOP_N = int(os.environ.get("TOP_N", "20"))     # 1〜TOP_N 位がそろっていれば成功
 SAVE_N = int(os.environ.get("SAVE_N", "30"))   # 保存は1〜SAVE_N 位
-SLEEP_SEC = float(os.environ.get("SLEEP_SEC", "4"))
+SLEEP_SEC = float(os.environ.get("SLEEP_SEC", "2"))
 USER_AGENT = os.environ.get(
     "USER_AGENT",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -435,12 +435,16 @@ def main():
             parser.close()
             ranks, pr = parser.result()
 
-        got = [n for n in range(1, TOP_N + 1) if n in ranks]
+        # 掲載店が TOP_N 店に満たない小さいエリアは「掲載店数ぶん」そろえば成功
+        need = TOP_N
+        if parser is not None and parser.tab_total is not None:
+            need = max(1, min(TOP_N, parser.tab_total))
+        got = [n for n in range(1, need + 1) if n in ranks]
         uuids = [ranks[n] for n in got]
-        ok = len(got) == TOP_N and len(set(uuids)) == len(uuids)
+        ok = status == 200 and parser is not None and len(got) == need and len(set(uuids)) == len(uuids)
         if status == 200 and (not ok or os.environ.get("SAVE_RAW") == "1"):
             if not ok:
-                note = note or f"parsed {len(got)}/{TOP_N} ranks, unique={len(set(uuids))}"
+                note = note or f"parsed {len(got)}/{need} ranks, unique={len(set(uuids))}"
             raw = DATA / "raw" / fetched.strftime("%Y-%m-%d") / f"{fetched:%H%M}_{area['slug']}.html.gz"
             raw.parent.mkdir(parents=True, exist_ok=True)
             raw.write_bytes(gzip.compress(html.encode("utf-8")))

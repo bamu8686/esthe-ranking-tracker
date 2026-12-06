@@ -25,13 +25,21 @@ def main():
 
     now = dt.datetime.now(JST).replace(minute=0, second=0, microsecond=0)
     fmt = "%Y-%m-%d %H:00"
-    first = min((dt.datetime.strptime(r["slot_jst"], fmt).replace(tzinfo=JST) for r in runs), default=now)
+    # エリアごとに計測を始めた時間枠（あとから追加したエリアは追加前を欠けとして数えない）
+    start: dict[str, dt.datetime] = {}
+    for r in runs:
+        t0 = dt.datetime.strptime(r["slot_jst"], fmt).replace(tzinfo=JST)
+        if r["area_slug"] not in start or t0 < start[r["area_slug"]]:
+            start[r["area_slug"]] = t0
+    first = min(start.values(), default=now)
 
     total = missing = partial = 0
     delays = []
     t = first
     while t <= now:
         for a in areas:
+            if t < start.get(a, now):
+                continue
             total += 1
             r = best.get((t.strftime(fmt), a))
             if not r:
@@ -47,24 +55,29 @@ def main():
         "",
         f"更新: {dt.datetime.now(JST):%Y-%m-%d %H:%M} JST",
         "",
-        f"- 計測開始: {first:%Y-%m-%d %H:00}",
+        f"- 計測開始: {first:%Y-%m-%d %H:00}（エリア数 {len(areas)}、あとから追加したエリアは追加した時間枠から数える）",
         f"- 時間枠 × エリア: {total} 件中、成功 {len(delays)} / 一部失敗 {partial} / 未取得 {missing}",
     ]
     if delays:
         delays.sort()
         lines.append(f"- 取得時刻の遅れ（毎時0分から）: 中央値 {delays[len(delays)//2]:.0f} 分、最大 {delays[-1]:.0f} 分")
-    lines += ["", f"## 直近{HOURS_SHOWN}時間（○ 成功 / △ 一部失敗 / × 未取得）", ""]
-    lines.append("| 時刻 | " + " | ".join(areas) + " |")
-    lines.append("|---|" + "---|" * len(areas))
+    lines += ["", f"## 直近{HOURS_SHOWN}時間", "",
+              "| 時刻 | 成功 | 対象 | 一部失敗のエリア | 未取得のエリア |", "|---|---|---|---|---|"]
     for h in range(HOURS_SHOWN):
         t = now - dt.timedelta(hours=h)
         if t < first:
             break
-        cells = []
-        for a in areas:
+        targets = [a for a in areas if t >= start.get(a, now)]
+        ok_n, part, miss = 0, [], []
+        for a in targets:
             r = best.get((t.strftime(fmt), a))
-            cells.append("×" if not r else ("○" if r["ok"] == "1" else "△"))
-        lines.append(f"| {t:%m/%d %H時} | " + " | ".join(cells) + " |")
+            if not r:
+                miss.append(a)
+            elif r["ok"] == "1":
+                ok_n += 1
+            else:
+                part.append(a)
+        lines.append(f"| {t:%m/%d %H時} | {ok_n} | {len(targets)} | {' '.join(part)} | {' '.join(miss)} |")
     (ROOT / "COVERAGE.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
