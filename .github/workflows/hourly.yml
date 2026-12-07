@@ -33,6 +33,9 @@ jobs:
       TZ: Asia/Tokyo
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 起動時点のコミットではなくブランチの最新を取る（前の実行のデータを見て取得済みエリアを飛ばすため）
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-python@v5
         with:
@@ -49,6 +52,7 @@ jobs:
             git commit -q -m "data: $(date '+%Y-%m-%d %H:%M') JST"
             for i in 1 2 3 4; do
               git pull -q --rebase origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && return 0
+              git rebase --abort 2>/dev/null || true
               sleep $((i * 5))
             done
             return 1
@@ -64,6 +68,8 @@ jobs:
           start_hour=$(date +%H)
           while true; do
             rc=0
+            # 同じ時間枠を別の実行が先に取っていたら、その分は取り直さない
+            git pull -q --rebase origin "${GITHUB_REF_NAME}" || git rebase --abort 2>/dev/null || true
             python scripts/fetch_rankings.py --skip-if-done || rc=$?
             python scripts/coverage.py
             commit
