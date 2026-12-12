@@ -36,7 +36,7 @@ DATA = ROOT / os.environ.get("DATA_DIR", "data")
 JST = dt.timezone(dt.timedelta(hours=9))
 BASE = "https://www.esthe-ranking.jp"
 TOP_N = int(os.environ.get("TOP_N", "20"))     # 1〜TOP_N 位がそろっていれば成功
-SAVE_N = int(os.environ.get("SAVE_N", "30"))   # 保存は1〜SAVE_N 位
+SAVE_N = int(os.environ.get("SAVE_N", "999"))  # 保存は1〜SAVE_N 位（2026-12-12〜 既定は掲載全店。以前は30位まで）
 SLEEP_SEC = float(os.environ.get("SLEEP_SEC", "2"))
 USER_AGENT = os.environ.get(
     "USER_AGENT",
