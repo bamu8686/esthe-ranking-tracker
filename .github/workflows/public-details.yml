@@ -9,6 +9,10 @@ on:
       - "interventions.csv"
       - "detail_hours.json"
       - ".github/workflows/public-details.yml"
+  workflow_run:
+    workflows: [hourly-ranking]
+    branches: [main]
+    types: [completed]
   schedule:
     - cron: "18 * * * *"
   workflow_dispatch:
@@ -64,7 +68,12 @@ jobs:
           PY
 
   collect:
-    if: github.event_name != 'pull_request'
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event != 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -86,8 +95,24 @@ jobs:
         run: |
           rc=0
           mkdir -p data/analysis
-          if [ "$GITHUB_EVENT_NAME" = schedule ] || [ "$MODE" = scheduled ]; then
-            python scripts/collect_details.py || rc=$?
+          # 同じ時間枠は1回。後から起動したジョブは最新mainを見て終了する。
+          production=false
+          case "$GITHUB_EVENT_NAME" in
+            workflow_run|schedule) production=true ;;
+            workflow_dispatch) if [ "$MODE" = scheduled ]; then production=true; fi ;;
+            push)
+              # 初回導入時だけ未開始の有料店パネルを起動する。以降のコード変更では試験だけ。
+              if [ "$GITHUB_REF_NAME" = main ] && [ ! -d data/detail_runs ]; then production=true; fi
+              ;;
+          esac
+          if [ "$production" = true ]; then
+            record="data/detail_runs/$(date '+%Y/%F/%H').csv"
+            if [ -f "$record" ]; then
+              echo "Production slot already recorded: $record"
+              exit 0
+            fi
+            echo "Production collection started for $record"
+            python -u scripts/collect_details.py || rc=$?
           else
             python scripts/collect_details.py --sample || rc=$?
           fi
