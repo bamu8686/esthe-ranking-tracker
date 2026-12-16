@@ -31,6 +31,11 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
+if __package__:
+    from .listing_signals import COLUMNS as SIGNAL_COLUMNS, listing_rows
+else:
+    from listing_signals import COLUMNS as SIGNAL_COLUMNS, listing_rows
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / os.environ.get("DATA_DIR", "data")
 JST = dt.timezone(dt.timedelta(hours=9))
@@ -406,7 +411,7 @@ def main():
     shops = {r["shop_uuid"]: r for r in read_csv(DATA / "shops.csv")}
     run_id = os.environ.get("GITHUB_RUN_ID", "local")
     rank_rows, stat_rows, news_rows, pickup_rows, run_rows, failures = [], [], [], [], [], 0
-    area_rows = []
+    area_rows, signals = [], []
     day = f"{slot:%Y-%m-%d}"
     prev_day = f"{slot - dt.timedelta(days=1):%Y-%m-%d}"
     stats_done = {r["area_slug"] for r in read_rows_any(DATA / "area_stats" / day[:4] / f"{day}.csv")}
@@ -478,12 +483,19 @@ def main():
                             "first_seen_jst": fetched_s, "last_seen_jst": fetched_s}
 
         if got:
-            for nw in parse_news(html):
+            news, pickups = parse_news(html), parse_pickup(html)
+            if ok:
+                try:
+                    signals.extend(listing_rows(html, area["slug"], slot_s, fetched_s,
+                                                ranks, pickups, news))
+                except Exception as exc:
+                    print(f"::warning::listing signals {area['slug']} {type(exc).__name__}")
+            for nw in news:
                 key = (area["slug"], nw["news_id"])
                 if key not in seen_news:
                     seen_news.add(key)
                     news_rows.append({"first_seen_slot_jst": slot_s, "area_slug": area["slug"], **nw})
-            for pk in parse_pickup(html):
+            for pk in pickups:
                 pickup_rows.append({"slot_jst": slot_s, "area_slug": area["slug"], **pk})
             if area["slug"] not in stats_done:
                 for st in parse_area_stats(html):
@@ -498,10 +510,11 @@ def main():
 
     for kind, cols, rows in (("rankings", RANK_COLUMNS, rank_rows), ("shop_stats", STATS_COLUMNS, stat_rows),
                              ("news", NEWS_COLUMNS, news_rows), ("pickup", PICKUP_COLUMNS, pickup_rows),
-                             ("area_stats", AREA_STATS_COLUMNS, area_rows)):
+                             ("area_stats", AREA_STATS_COLUMNS, area_rows),
+                             ("listing_signals", SIGNAL_COLUMNS, signals)):
         append_csv(DATA / kind / day[:4] / f"{day}.csv", cols, rows)
     # 前日までの日別ファイルは gzip で圧縮する（pandas はそのまま読める）
-    for f in [f for k in ("rankings", "shop_stats", "news", "pickup", "area_stats") for f in (DATA / k).glob("*/*.csv")]:
+    for f in [f for k in ("rankings", "shop_stats", "news", "pickup", "area_stats", "listing_signals") for f in (DATA / k).glob("*/*.csv")]:
         if f.stem < f"{slot:%Y-%m-%d}":
             f.with_suffix(".csv.gz").write_bytes(gzip.compress(f.read_bytes()))
             f.unlink()
