@@ -1,15 +1,16 @@
 # 取得状況
 
-更新: 2026-12-16 11:21 JST
+更新: 2026-12-16 12:16 JST
 
 - 計測開始: 2026-11-27 02:00（エリア数 87、あとから追加したエリアは追加した時間枠から数える）
-- 時間枠 × エリア: 22302 件中、成功 22204 / 一部失敗 87 / 未取得 11
+- 時間枠 × エリア: 22389 件中、成功 22247 / 一部失敗 131 / 未取得 11
 - 取得時刻の遅れ（毎時0分から）: 中央値 7 分、最大 24 分
 
 ## 直近48時間
 
 | 時刻 | 成功 | 対象 | 一部失敗のエリア | 未取得のエリア |
 |---|---|---|---|---|
+| 12/16 12時 | 43 | 87 | kawasaki chiba omiya gunma kawagoe shiki souka urayasu tsudanuma yachiyo ichihara haijima kumegawa nishitokyo ooyama akabane kameari shakujii ueno iidabashi hachioji hatsudai fuchu chofu shimokitazawa roppongi tokyo nihonbashi machida meguro gotanda shinagawa jiyugaoka kasai saginuma noborito shinyokohama fujisawa ofuna musashikosugi sagamihara sagamiono yamato odawara |  |
 | 12/16 11時 | 87 | 87 |  |  |
 | 12/16 10時 | 87 | 87 |  |  |
 | 12/16 09時 | 87 | 87 |  |  |
@@ -57,4 +58,3 @@
 | 12/14 15時 | 87 | 87 |  |  |
 | 12/14 14時 | 87 | 87 |  |  |
 | 12/14 13時 | 87 | 87 |  |  |
-| 12/14 12時 | 87 | 87 |  |  |
