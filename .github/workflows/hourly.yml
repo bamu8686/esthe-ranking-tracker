@@ -31,6 +31,8 @@ jobs:
     timeout-minutes: 58
     env:
       TZ: Asia/Tokyo
+      REQUEST_TARGET: ${{ inputs.target }}
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,8 +60,16 @@ jobs:
             return 1
           }
 
-          if [ "${{ github.event_name }}" != "schedule" ] && [ "${{ inputs.target }}" != "prod" ]; then
-            # 手動実行・コード変更時の確認は data_test/ に書き、本番データに混ぜない（生HTMLも保存）
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            # コード変更時は所沢の一覧だけ検証する。生 HTML は保存しない。
+            python -B -m unittest discover -s tests
+            python -c 'import json; print(json.dumps([r for r in json.load(open("areas.json")) if r["slug"]=="tokorozawa"]))' > "$RUNNER_TEMP/area.json"
+            DATA_DIR=data_test python -B scripts/fetch_rankings.py --areas "$RUNNER_TEMP/area.json"
+            commit
+            exit 0
+          fi
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ] && [ "$REQUEST_TARGET" != "prod" ]; then
+            # 手動実行時の確認は data_test/ に書き、本番データに混ぜない（生HTMLも保存）
             DATA_DIR=data_test SAVE_RAW=1 python scripts/fetch_rankings.py || true
             commit
             exit 0

@@ -1,0 +1,69 @@
+name: public-details
+
+on:
+  schedule:
+    - cron: "18 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [sample, scheduled]
+        default: sample
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "tests/**"
+      - "interventions.csv"
+      - "detail_hours.json"
+      - ".github/workflows/public-details.yml"
+
+permissions:
+  contents: write
+concurrency:
+  group: public-details
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 49
+    env:
+      TZ: Asia/Tokyo
+      PYTHONDONTWRITEBYTECODE: "1"
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Offline checks
+        run: python -B -m unittest discover -s tests
+      - name: Collect public lists and update comparisons
+        run: |
+          rc=0
+          mkdir -p data/analysis
+          if [ "$GITHUB_EVENT_NAME" = schedule ] || [ "$MODE" = scheduled ]; then
+            python scripts/collect_details.py || rc=$?
+          else
+            python scripts/collect_details.py --sample || rc=$?
+          fi
+          python scripts/detail_coverage.py --data-dir data --output data/analysis/DETAIL_COVERAGE.md
+          python scripts/analysis_report.py --data-dir data --events interventions.csv --output data/analysis/INTERVENTIONS.md
+          git config user.name ranking-bot
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for path in data/analysis data/detail_runs data/detail_items data_test/detail_runs data_test/detail_items; do
+            if [ -d "$path" ]; then git add -- "$path"; fi
+          done
+          if ! git diff --cached --quiet; then
+            git commit -m "observations: $(date '+%F %H:%M') JST"
+            for i in 1 2 3; do
+              if git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then exit "$rc"; fi
+              git rebase --abort 2>/dev/null || true
+              sleep 8
+            done
+            exit 1
+          fi
+          exit "$rc"

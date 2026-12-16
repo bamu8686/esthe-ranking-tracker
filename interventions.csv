@@ -1,0 +1,5 @@
+event_id,area_slug,shop_uuid,start_jst,end_jst,kind,note
+pickup-1209,tokorozawa,9d9c4efa-2c13-494c-829e-06a4c9027a91,2026-12-09 11:00,,pickup_observed,おすすめ対象の変更を初観測した枠。実施時刻は不明。
+pickup-1211,tokorozawa,9d9c4efa-2c13-494c-829e-06a4c9027a91,2026-12-11 14:00,,pickup_observed,おすすめ対象の変更を初観測した枠。実施時刻は不明。
+bundle-1213,tokorozawa,9d9c4efa-2c13-494c-829e-06a4c9027a91,2026-12-13 00:00,2026-12-14 23:59,reported_bundle,本人申告による概算。写真追加・動画再投稿・ニュース運用変更・外部業者の施策。個別日時や送客量は未確認。
+video-1214,tokorozawa,9d9c4efa-2c13-494c-829e-06a4c9027a91,2026-12-14 13:00,,video_count_observed,動画の表示件数が108から109になった観測枠。再投稿との対応は不明。
