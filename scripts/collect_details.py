@@ -210,7 +210,13 @@ def collect(data, source, slot, sample=False, client_factory=PublicHTML):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--sample", action="store_true")
+    cli.add_argument("--preview", action="store_true", help="write one sample to runner temp")
     args = cli.parse_args()
+    if args.preview and not args.sample:
+        cli.error("--preview requires --sample")
     slot = dt.datetime.now(JST).replace(minute=0, second=0, microsecond=0)
     data = ROOT / ("data_test" if args.sample else "data")
+    if args.preview:
+        import tempfile
+        data = Path(tempfile.mkdtemp(prefix="ranking-preview-"))
     raise SystemExit(collect(data, ROOT / "data", slot, args.sample))

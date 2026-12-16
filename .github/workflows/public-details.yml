@@ -1,6 +1,14 @@
 name: public-details
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "tests/**"
+      - "interventions.csv"
+      - "detail_hours.json"
+      - ".github/workflows/public-details.yml"
   schedule:
     - cron: "18 * * * *"
   workflow_dispatch:
@@ -19,13 +27,34 @@ on:
       - ".github/workflows/public-details.yml"
 
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: public-details
+  group: public-details-${{ github.event_name == 'pull_request' && github.run_id || 'scheduled' }}
   cancel-in-progress: false
 
 jobs:
+  preview:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -B -m unittest discover -s tests
+      - run: python -B scripts/analysis_report.py --output "$RUNNER_TEMP/preview.md"
+      - name: Read only public-page sample (one store, no repository writes)
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          python -B scripts/collect_details.py --sample --preview
+
   collect:
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 49
     env:
