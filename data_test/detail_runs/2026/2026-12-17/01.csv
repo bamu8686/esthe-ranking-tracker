@@ -1,0 +1,5 @@
+slot_jst,fetched_at_jst,area_slug,shop_uuid,page,status,http_status,ranking_slot_jst,parser,item_count,image_count,age_or_time_count,status_label_count,item_set_key,order_key,image_set_key,previous_jst,added,removed,image_changed,order_changed,github_run_id
+2026-12-17 01:00,2026-12-17T01:07:41+09:00,tokorozawa,9d9c4efa-2c13-494c-829e-06a4c9027a91,shop,ok,200,2026-12-17 00:00,cards-1,1,,0,0,517a738c18230f421f33,517a738c18230f421f33,,,,,,,49841747530
+2026-12-17 01:00,2026-12-17T01:07:44+09:00,tokorozawa,9d9c4efa-2c13-494c-829e-06a4c9027a91,therapist,ok,200,2026-12-17 00:00,cards-1,129,129,7,7,e7a1bb86bbc122abde1e,f630ce01421b8b8611c1,dd205a9998b351744a37,,,,,,49841747530
+2026-12-17 01:00,2026-12-17T01:07:46+09:00,tokorozawa,9d9c4efa-2c13-494c-829e-06a4c9027a91,video,ok,200,2026-12-17 00:00,cards-1,109,109,109,0,e1a11c3f4f3f5803501d,2b485cef635cd5ef3316,eb2deee3d3a3a83cf792,,,,,,49841747530
+2026-12-17 01:00,2026-12-17T01:07:49+09:00,tokorozawa,9d9c4efa-2c13-494c-829e-06a4c9027a91,news,ok,200,2026-12-17 00:00,cards-1,5,5,5,0,5de7caa2fd3ebda81cd8,e037048a66875c6a3596,b97872e12c5285768eb8,,,,,,49841747530
