@@ -128,8 +128,9 @@ def parse_cards(page, html, shop):
             p = p.parent
         group = list(p.walk())
         label = p.text() if len(targets) > 1 or p.tag in ("article", "li", "a") else ""
-        images = sorted({n.img for n in group if n.img and
-                         (page != "therapist" or n.img.startswith("/uploads/girl-"))})
+        # 動画・ニュースの横に人物アイコンがあっても、そのカードの画像に数えない。
+        images = ([node.img] if page in ("video", "news") else
+                  sorted({n.img for n in group if n.img.startswith("/uploads/girl-")}))
         times = [n.a.get("datetime", "") for n in group if n.tag == "time"]
         stamp = DATE.search(" ".join(times) + " " + label)
         age = AGE.search(label)

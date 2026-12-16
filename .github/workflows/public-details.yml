@@ -50,6 +50,18 @@ jobs:
         if: github.event.pull_request.head.repo.full_name == github.repository
         run: |
           python -B scripts/collect_details.py --sample --preview
+          export DATA_DIR="$RUNNER_TEMP/listing-preview"
+          python -c 'import json; print(json.dumps([r for r in json.load(open("areas.json")) if r["slug"]=="tokorozawa"]))' > "$RUNNER_TEMP/area.json"
+          python -B scripts/fetch_rankings.py --areas "$RUNNER_TEMP/area.json"
+          python - <<'PY'
+          import csv, os, pathlib
+          path = next((pathlib.Path(os.environ["DATA_DIR"])/"listing_signals").glob("*/*.csv"))
+          with path.open(encoding="utf-8") as f:
+              rows = list(csv.DictReader(f))
+          counts = {key:sum(bool(r[key]) for r in rows) for key in ("thumbnail_keys", "pickup_keys", "news_ids")}
+          print("Shops with listing signals:", counts)
+          assert counts["thumbnail_keys"] > 0 and counts["pickup_keys"] > 0
+          PY
 
   collect:
     if: github.event_name != 'pull_request'

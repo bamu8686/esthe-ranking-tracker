@@ -1,6 +1,7 @@
 import csv
 import gzip
 import io
+from contextlib import redirect_stdout
 import json
 from datetime import datetime
 from pathlib import Path
@@ -49,6 +50,10 @@ class Details(unittest.TestCase):
         self.assertEqual((m["added"],m["removed"],m["order_changed"]), (1,1,0))
         self.assertEqual(c.summary(first[::-1], first)["order_changed"], 1)
 
+    def test_avatar_is_not_a_video_thumbnail(self):
+        video = HTML["video"].replace("3時間前", '<img src="/uploads/girl-avatar.jpg">3時間前')
+        self.assertEqual(parse_cards("video", video, SHOP), parse_cards("video", HTML["video"], SHOP))
+
     def test_sample_and_missing(self):
         pages = []
         class Client:
@@ -58,7 +63,7 @@ class Details(unittest.TestCase):
                 if k == "news":
                     return "http_404",404,""
                 return "ok",200,HTML.get(k, HTML["shop"])
-        with TemporaryDirectory() as root:
+        with TemporaryDirectory() as root, redirect_stdout(io.StringIO()):
             data = Path(root)
             p = data/"rankings/2026/2026-12-16.csv.gz"
             p.parent.mkdir(parents=True)
