@@ -443,7 +443,12 @@ def main():
         # 掲載店が TOP_N 店に満たない小さいエリアは「掲載店数ぶん」そろえば成功
         need = TOP_N
         if parser is not None and parser.tab_total is not None:
-            need = max(1, min(TOP_N, parser.tab_total))
+            # 順位の付かない「オープン前」店は掲載店数に含まれるが順位には出ないので除く
+            ranked = set(ranks.values())
+            listed = {e[1] for e in parser.events if e[0] == "shop"}
+            pre_open = sum(1 for u in listed - ranked
+                           if card_features(html, area["slug"], u).get("before_opening"))
+            need = max(1, min(TOP_N, parser.tab_total - pre_open))
         got = [n for n in range(1, need + 1) if n in ranks]
         uuids = [ranks[n] for n in got]
         ok = status == 200 and parser is not None and len(got) == need and len(set(uuids)) == len(uuids)
