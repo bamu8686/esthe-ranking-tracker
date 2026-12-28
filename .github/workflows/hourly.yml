@@ -34,9 +34,19 @@ jobs:
       REQUEST_TARGET: ${{ inputs.target }}
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
-      - uses: actions/checkout@v4
+      # 12/29 00時枠で checkout が58分止まり1時間欠損したため、5分で打ち切って取り直す
+      - id: co1
+        uses: actions/checkout@v4
+        timeout-minutes: 5
+        continue-on-error: true
         with:
           # 起動時点のコミットではなくブランチの最新を取る（前の実行のデータを見て取得済みエリアを飛ばすため）
+          ref: ${{ github.ref_name }}
+
+      - if: steps.co1.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
+        with:
           ref: ${{ github.ref_name }}
 
       - uses: actions/setup-python@v5
